@@ -1,0 +1,269 @@
+{-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE DeriveGeneric #-}
+module Syntax.GrammarB
+  ( Grammar(..)
+  , Rule(..)
+  , RuleId(..)
+  , RuleWeight(..)
+  , RuleSemHook(..)
+  , Symbol(..)
+  , UnifyErr(..)
+
+  , GrammarCfg(..)
+  , defaultGrammarCfg
+
+  , emptyGrammar
+  , addRule
+  , addLexExpectation
+
+  , lookupRulesByLhs
+  , lookupRulesByFirstRhs
+  , lookupRulesByRhsPrefix
+
+  , unifyFeatMaps
+
+  , headChildIxRule
+  , weightRule
+  , semHookRule
+  , lexExpectationsForToken
+  ) where
+
+import Data.Foldable (foldl')
+import qualified Data.Map.Strict as M
+import Data.Map.Strict (Map)
+import Data.Maybe (mapMaybe)
+import Data.Text (Text)
+import qualified Data.Text as T
+import Data.Int (Int32)
+import GHC.Generics (Generic)
+
+import Syntax.Types
+
+data GrammarCfg = GrammarCfg
+  { allowEmptyRhsCfg :: !Bool
+  , unifyModeCfg    :: !UnifyMode
+  }
+  deriving stock (Eq, Show, Generic)
+
+data UnifyMode
+  = StrictUnify     -- both present values must match exactly; absent features are allowed
+  | AtomTextUnify   -- AtomF v and AtomF w unify if equal (kept for future extension)
+  deriving stock (Eq, Show, Generic)
+
+defaultGrammarCfg :: GrammarCfg
+defaultGrammarCfg = GrammarCfg
+  { allowEmptyRhsCfg = True
+  , unifyModeCfg = StrictUnify
+  }
+
+data RuleId = RuleId !Int32
+  deriving stock (Eq, Ord, Show, Generic)
+
+newtype RuleWeight = RuleWeight { unRuleWeight :: Double }
+  deriving stock (Eq, Ord, Show, Generic)
+
+data RuleSemHook
+  = NoSemHook
+  | LocalSemHook Text
+  deriving stock (Eq, Ord, Show, Generic)
+
+-- Symbol inventory for a CFG-like backbone.
+data Symbol
+  = NonTermS !Cat
+  | LexCatS !Cat
+  | GapS !Cat
+  deriving stock (Eq, Ord, Show, Generic)
+
+data Rule = Rule
+  { ruleId        :: !RuleId
+  , lhsCat        :: !Cat
+  , lhsFeatsTmpl  :: !FeatMap
+  , rhsSyms       :: ![Symbol]
+  , headChildIx  :: !Int
+  , ruleSemHook  :: !RuleSemHook
+  , ruleWeight   :: !(Maybe RuleWeight)
+  }
+  deriving stock (Eq, Show, Generic)
+
+data LexExpectation = LexExpectation
+  { lexExpCat   :: !Cat
+  , lexExpFeats :: !FeatMap
+  , lexExpSem   :: !(Maybe SemExpr)
+  }
+  deriving stock (Eq, Show, Generic)
+
+data Grammar = Grammar
+  { grammarCfg              :: !GrammarCfg
+  , rulesByLhs              :: !(Map Cat [Rule])
+  , rulesByFirstRhsCat     :: !(Map Cat [Rule])
+  , rulesByRhsPrefix2      :: !(Map (Cat, Cat) [Rule]) -- small optimization for v1 parser
+  , lexExpectationsByPos   :: !(Map Pos [LexExpectation]) -- POS->lex hyps
+  , lexExpectationsByLemma :: !(Map Text [LexExpectation]) -- optional lemma trigger
+  , allRules                :: ![Rule]
+  }
+  deriving stock (Eq, Show, Generic)
+
+data UnifyErr
+  = ClashUE !FeatKey !FeatVal !FeatVal
+  | MissingRequiredUE !FeatKey
+  | IncompatibleUE !Text
+  deriving stock (Eq, Show, Generic)
+
+emptyGrammar :: GrammarCfg -> Grammar
+emptyGrammar cfg =
+  Grammar
+    { grammarCfg = cfg
+    , rulesByLhs = M.empty
+    , rulesByFirstRhsCat = M.empty
+    , rulesByRhsPrefix2 = M.empty
+    , lexExpectationsByPos = M.empty
+    , lexExpectationsByLemma = M.empty
+    , allRules = []
+    }
+
+-- Helpers for indexing
+firstRhsCats :: [Symbol] -> [Cat]
+firstRhsCats rhsSyms =
+  case rhsSyms of
+    [] -> []
+    s : _ ->
+      case s of
+        NonTermS c -> [c]
+        LexCatS c -> [c]
+        GapS c -> [c]
+
+symbolToCat :: Symbol -> Cat
+symbolToCat sym =
+  case sym of
+    NonTermS c -> c
+    LexCatS c -> c
+    GapS c -> c
+
+rhsPrefix2Cats :: [Symbol] -> [(Cat, Cat)]
+rhsPrefix2Cats rhsSyms =
+  case rhsSyms of
+    s1 : s2 : _ -> [(symbolToCat s1, symbolToCat s2)]
+    _ -> []
+
+addRule :: Grammar -> Rule -> Grammar
+addRule g rule0 =
+  let
+    lhs = lhsCat rule0
+    g1 = g { allRules = rule0 : g.allRules }
+    g2 =
+      g1
+        { rulesByLhs = M.insertWith (++) lhs [rule0] g1.rulesByLhs
+        }
+    firstCats = firstRhsCats (rhsSyms rule0)
+    g3 =
+      foldl'
+        (\acc fc -> acc { rulesByFirstRhsCat = M.insertWith (++) fc [rule0] acc.rulesByFirstRhsCat })
+        g2
+        firstCats
+    prefixes2 = rhsPrefix2Cats (rhsSyms rule0)
+    g4 =
+      foldl'
+        (\acc p2 -> acc { rulesByRhsPrefix2 = M.insertWith (++) p2 [rule0] acc.rulesByRhsPrefix2 })
+        g3
+        prefixes2
+  in
+    g4
+
+addLexExpectation :: Grammar -> Pos -> LexExpectation -> Grammar
+addLexExpectation g pos0 exp0 =
+  g { lexExpectationsByPos = M.insertWith (++) pos0 [exp0] g.lexExpectationsByPos }
+
+addLemmaLexExpectation :: Grammar -> Text -> LexExpectation -> Grammar
+addLemmaLexExpectation g lemma0 exp0 =
+  g { lexExpectationsByLemma = M.insertWith (++) lemma0 [exp0] g.lexExpectationsByLemma }
+
+lookupRulesByLhs :: Grammar -> Cat -> [Rule]
+lookupRulesByLhs g lhs0 =
+  M.findWithDefault [] lhs0 g.rulesByLhs
+
+lookupRulesByFirstRhs :: Grammar -> Cat -> [Rule]
+lookupRulesByFirstRhs g first0 =
+  M.findWithDefault [] first0 g.rulesByFirstRhsCat
+
+lookupRulesByRhsPrefix :: Grammar -> [Cat] -> [Rule]
+lookupRulesByRhsPrefix g cats0 =
+  case cats0 of
+    (c1:c2:_) ->
+      let candidates = M.findWithDefault [] (c1, c2) g.rulesByRhsPrefix2
+      in candidates
+    (c1:_) ->
+      lookupRulesByFirstRhs g c1
+    [] -> []
+    
+unifyFeatMaps :: GrammarCfg -> FeatMap -> FeatMap -> Either UnifyErr FeatMap
+unifyFeatMaps cfg tmpl0 obs0 =
+  -- Unification is "left-bias": tmpl0 provides required constraints; obs0 may fill in remaining.
+  -- Current data model uses Map FeatKey FeatVal:
+  --   - If tmpl has a key, obs must unify with tmpl's value (clash otherwise).
+  --   - Any key present in obs but absent in tmpl is preserved.
+  --
+  -- This corresponds well to how feature templates are used in rule expansion.
+  let
+    unifyVal :: FeatVal -> FeatVal -> Either UnifyErr FeatVal
+    unifyVal a b =
+      case cfg.unifyModeCfg of
+        StrictUnify -> unifyValStrict a b
+        AtomTextUnify -> unifyValStrict a b -- kept simple in v1; placeholder for future
+
+    unifyValStrict :: FeatVal -> FeatVal -> Either UnifyErr FeatVal
+    unifyValStrict x y
+      | x == y = Right x
+      | otherwise =
+          case (x, y) of
+            (AtomF vx, AtomF vy) ->
+              Left (ClashUE (CustomFK "atom") x y) -- better error key set below
+            _ -> Left (IncompatibleUE "feat value mismatch")
+
+    -- Proper clash needs the key. So we unify in map context.
+    unifyKey :: FeatKey -> FeatVal -> FeatVal -> Either UnifyErr FeatMap
+    unifyKey k tmplVal obsVal =
+      if tmplVal == obsVal
+        then Right M.empty
+        else Left (ClashUE k tmplVal obsVal) >> pure M.empty
+  in
+    let
+      -- Start from observation, then apply template constraints.
+      -- If a template feature is missing, it's a "required" feature.
+      constrainedKeys = M.keys tmpl0
+      checkRequired =
+        traverse
+          (\k ->
+            case M.lookup k tmpl0 of
+              Nothing -> Right ()
+              Just tmplVal ->
+                case M.lookup k obs0 of
+                  Nothing -> Left (MissingRequiredUE k)
+                  Just obsVal ->
+                    if tmplVal == obsVal
+                      then Right ()
+                      else Left (ClashUE k tmplVal obsVal))
+          constrainedKeys
+    in
+      case checkRequired of
+        Left e -> Left e
+        Right _ ->
+          Right (obs0 `M.union` tmpl0) -- tmpl0 doesn't add anything new if it matched; still harmless
+
+-- Rule accessors
+headChildIxRule :: Rule -> Int
+headChildIxRule = headChildIx
+
+weightRule :: Rule -> Maybe RuleWeight
+weightRule = ruleWeight
+
+semHookRule :: Rule -> RuleSemHook
+semHookRule = ruleSemHook
+
+lexExpectationsForToken :: Grammar -> Token -> [LexExpectation]
+lexExpectationsForToken g tok0 =
+  let
+    byPos = M.findWithDefault [] tok0.posTK g.lexExpectationsByPos
+    byLemma = M.findWithDefault [] tok0.lemmaTK g.lexExpectationsByLemma
+  in
+    -- lemma-based can be used to override or add hypotheses; we simply union by concatenation for v1
+    byLemma <> byPos

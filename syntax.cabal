@@ -1,0 +1,134 @@
+cabal-version: 1.12
+
+-- This file has been generated from package.yaml by hpack version 0.38.1.
+--
+-- see: https://github.com/sol/hpack
+
+name:           syntax
+version:        0.1.0.0
+description:    Please see the README on GitHub at <https://github.com/hugdro/syntax#readme>
+homepage:       https://github.com/hugdro/syntax#readme
+bug-reports:    https://github.com/hugdro/syntax/issues
+author:         Hugo DesRosiers
+maintainer:     hugo.desrosiers@boardingcities.com
+copyright:      None.
+license:        BSD3
+license-file:   LICENSE
+build-type:     Simple
+extra-source-files:
+    README.md
+    CHANGELOG.md
+
+source-repository head
+  type: git
+  location: https://github.com/hugdro/syntax
+
+library
+  exposed-modules:
+      Commands
+      Commands.Help
+      Commands.Version
+      DB.Connect
+      DB.Opers
+      HttpSup.CorsPolicy
+      MainLogic
+      Options
+      Options.Cli
+      Options.ConfFile
+      Options.Runtime
+      Syntax.Dependency
+      Syntax.Grammar
+      Syntax.Lexicon
+      Syntax.Normalize
+      Syntax.Parse.Earley
+      Syntax.Parse.Forest
+      Syntax.Render
+      Syntax.Semantics
+      Syntax.Tokenize
+      Syntax.Types
+      Syntax.Validate
+  other-modules:
+      Paths_syntax
+  hs-source-dirs:
+      src
+  default-extensions:
+      OverloadedStrings
+      DuplicateRecordFields
+      OverloadedRecordDot
+  ghc-options: -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints
+  build-depends:
+      aeson
+    , base >=4.7 && <5
+    , bytestring
+    , containers
+    , directory
+    , filepath
+    , gitrev
+    , mtl
+    , optparse-applicative
+    , text
+    , time
+    , unix
+    , vector
+    , yaml
+  default-language: Haskell2010
+
+executable syntax
+  main-is: Main.hs
+  other-modules:
+      Paths_syntax
+  hs-source-dirs:
+      app
+  default-extensions:
+      OverloadedStrings
+      DuplicateRecordFields
+      OverloadedRecordDot
+  ghc-options: -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
+  build-depends:
+      aeson
+    , base >=4.7 && <5
+    , bytestring
+    , containers
+    , directory
+    , filepath
+    , gitrev
+    , mtl
+    , optparse-applicative
+    , syntax
+    , text
+    , time
+    , unix
+    , vector
+    , yaml
+  default-language: Haskell2010
+
+test-suite syntax-test
+  type: exitcode-stdio-1.0
+  main-is: Spec.hs
+  other-modules:
+      SmokeTest
+      Paths_syntax
+  hs-source-dirs:
+      test
+  default-extensions:
+      OverloadedStrings
+      DuplicateRecordFields
+      OverloadedRecordDot
+  ghc-options: -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
+  build-depends:
+      aeson
+    , base >=4.7 && <5
+    , bytestring
+    , containers
+    , directory
+    , filepath
+    , gitrev
+    , mtl
+    , optparse-applicative
+    , syntax
+    , text
+    , time
+    , unix
+    , vector
+    , yaml
+  default-language: Haskell2010
