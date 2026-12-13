@@ -136,10 +136,12 @@ chooseAltFromMap altChoices packed0 =
     BranchPN {} ->
       case M.lookup packed0.uidBPN altChoices of
         Nothing -> chooseFirstAlt packed0
-        Just ix0 ->
-          case drop ix0 packed0.altsBPN of
-            alt0 : _ -> Right alt0
-            [] -> Left (AltIndexOutOfRangeNE packed0.uidBPN ix0)
+        Just ix0
+          | ix0 < 0 -> Left (AltIndexOutOfRangeNE packed0.uidBPN ix0)
+          | otherwise ->
+              case drop ix0 packed0.altsBPN of
+                alt0 : _ -> Right alt0
+                [] -> Left (AltIndexOutOfRangeNE packed0.uidBPN ix0)
 
 
 normalizeLocal :: NormalizeCfg -> SynTree -> Either NormalizeErr SynTree
@@ -225,7 +227,7 @@ recomputeTree cfg tree0 =
 spanFromChildren :: NodeId -> [SynTree] -> Either NormalizeErr Span
 spanFromChildren uidNode0 children0 =
   let
-    spans0 = map (.spanLSN) (preferredSpanChildren children0)
+    spans0 = map spanSynNode (preferredSpanChildren children0)
   in
   maybe (Left (EmptySpanHullNE uidNode0)) Right (spanHull spans0)
 
@@ -253,7 +255,7 @@ propagateBranchFeats cat0 feats0 headIx0 children0 =
   case drop headIx0 children0 of
     child0 : _ ->
       let
-        inherited0 = pickInheritedFeats cat0 child0.featsLSN
+        inherited0 = pickInheritedFeats cat0 (getFeatsNode child0)
       in
       mergeFeatMaps inherited0 feats0
     [] -> feats0

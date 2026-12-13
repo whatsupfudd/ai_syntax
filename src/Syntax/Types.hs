@@ -169,6 +169,26 @@ data SynTree =
   deriving stock (Eq, Show, Generic)
 
 
+-- Total selectors for the sum type. Constructor-specific record selectors
+-- are only appropriate after matching that constructor.
+uidSynNode :: SynTree -> NodeId
+uidSynNode tree0 = case tree0 of
+  LeafST {} -> tree0.uidLSN
+  GapST {} -> tree0.uidGSN
+  BranchST {} -> tree0.uidBSN
+
+catSynNode :: SynTree -> Cat
+catSynNode tree0 = case tree0 of
+  LeafST {} -> tree0.catLSN
+  GapST {} -> tree0.catGSN
+  BranchST {} -> tree0.catBSN
+
+spanSynNode :: SynTree -> Span
+spanSynNode tree0 = case tree0 of
+  LeafST {} -> tree0.spanLSN
+  GapST {} -> tree0.spanGSN
+  BranchST {} -> tree0.spanBSN
+
 getFeatsNode :: SynTree -> FeatMap
 getFeatsNode tree0 =
   case tree0 of
@@ -296,16 +316,24 @@ isBranchSyn tree0 =
     BranchST {} -> True
 
 uidPacked :: PackedNode -> NodeId
-uidPacked packed0 = packed0.uidLPN
+uidPacked packed0 = case packed0 of
+  LeafPN {} -> packed0.uidLPN
+  BranchPN {} -> packed0.uidBPN
 
 catPacked :: PackedNode -> Cat
-catPacked packed0 = packed0.catLPN
+catPacked packed0 = case packed0 of
+  LeafPN {} -> packed0.catLPN
+  BranchPN {} -> packed0.catBPN
 
 featsPacked :: PackedNode -> FeatMap
-featsPacked packed0 = packed0.featsLPN
+featsPacked packed0 = case packed0 of
+  LeafPN {} -> packed0.featsLPN
+  BranchPN {} -> packed0.featsBPN
 
 semPacked :: PackedNode -> Maybe SemExpr
-semPacked packed0 = packed0.semLPN
+semPacked packed0 = case packed0 of
+  LeafPN {} -> packed0.semLPN
+  BranchPN {} -> packed0.semBPN
 
 spanPackedMaybe :: PackedNode -> Maybe Span
 spanPackedMaybe packed0 =

@@ -168,7 +168,7 @@ validateBranchSpan cfg tree0 =
             []
         errsHull0 = case preferredSpanChildren children0 of
           [] -> []
-          children1 -> case spanHull (map (.spanLSN) children1) of
+          children1 -> case spanHull (map spanSynNode children1) of
             Nothing -> []
             Just expected0 -> [ParentSpanMismatchVE tree0.uidBSN tree0.spanBSN expected0 | tree0.spanBSN /= expected0]
         errsContig0 = if cfg.requireContiguousChildrenCfg then
@@ -183,9 +183,9 @@ validateChildInside :: SynTree -> SynTree -> [ValidateErr]
 validateChildInside parent0 child0 =
   let
     spanParent0 = parent0.spanBSN
-    spanChild0 = child0.spanLSN
+    spanChild0 = spanSynNode child0
   in
-  [ChildSpanOutsideParentVE parent0.uidBSN child0.uidBSN spanParent0 spanChild0 | not (spanContains spanParent0 spanChild0)]
+  [ChildSpanOutsideParentVE parent0.uidBSN (uidSynNode child0) spanParent0 spanChild0 | not (spanContains spanParent0 spanChild0)]
 
 
 validateContiguousChildren :: SynTree -> [ValidateErr]
@@ -194,9 +194,9 @@ validateContiguousChildren tree0 =
     BranchST {} ->
       let
         concrete0 = filter (not . isGapSyn) tree0.childrenBSN
-        sorted0 = sortOn (\child0 -> child0.spanLSN.tokStartSP) concrete0
+        sorted0 = sortOn (\child0 -> (spanSynNode child0).tokStartSP) concrete0
       in
-      [NonContiguousChildrenVE tree0.uidBSN [(child0.uidBSN, child0.spanLSN) | child0 <- sorted0] | not (childrenContiguous sorted0)]
+      [NonContiguousChildrenVE tree0.uidBSN [(uidSynNode child0, spanSynNode child0) | child0 <- sorted0] | not (childrenContiguous sorted0)]
     _ -> []
 
 
@@ -206,7 +206,7 @@ childrenContiguous children0 =
     [] -> True
     [_] -> True
     left0 : right0 : rest0 ->
-      left0.spanLSN.tokEndSP == right0.spanLSN.tokStartSP && childrenContiguous (right0 : rest0)
+      (spanSynNode left0).tokEndSP == (spanSynNode right0).tokStartSP && childrenContiguous (right0 : rest0)
 
 validateLeafHead :: SynTree -> [ValidateErr]
 validateLeafHead tree0 =
@@ -305,7 +305,7 @@ validateBranchCatShape tree0 =
   case tree0 of
     BranchST {} ->
       let
-        childCats0 = map (.catLSN) tree0.childrenBSN
+        childCats0 = map catSynNode tree0.childrenBSN
       in
       [CategoryShapeMismatchVE tree0.uidBSN tree0.catBSN childCats0 | not (catShapeAllowed tree0.catBSN childCats0)]
     _ -> []
@@ -391,7 +391,7 @@ agreementErrs cfg tree0
           | tree0.catBSN == S ->
               case tree0.childrenBSN of
                 [subj0, pred0]
-                  | subj0.catLSN == NP && pred0.catLSN == VP ->
+                  | catSynNode subj0 == NP && catSynNode pred0 == VP ->
                       checkAgreementPair tree0.uidBSN subj0 pred0
                 _ -> []
         _ -> []
@@ -424,7 +424,7 @@ branchHeadFeatureErrs tree0 =
     BranchST {} ->
       case safeIndex tree0.headChildIxBSN tree0.childrenBSN of
         Nothing -> []
-        Just headChild0 -> concatMap (checkInheritedKey tree0.uidBSN tree0.featsBSN headChild0.featsBSN) (inheritedFeatKeys tree0.catBSN)
+        Just headChild0 -> concatMap (checkInheritedKey tree0.uidBSN tree0.featsBSN (getFeatsNode headChild0)) (inheritedFeatKeys tree0.catBSN)
     _ -> []
 
 
