@@ -331,8 +331,13 @@ checkHeadInsideSpan tree0 =
     BranchST {} -> do
       case findLeafByTokId tree0.headTokBSN tree0 of
         Nothing -> Left (CannotPropagateHeadNE tree0.uidBSN)
-        Just leaf0 -> unless (spanContains tree0.spanBSN leaf0.spanBSN) $
-            Left (HeadTokenOutsideSpanNE tree0.uidBSN tree0.headTokBSN tree0.spanBSN leaf0.spanBSN)
+        Just leaf0 ->
+          let
+            spanBranch0 = tree0.spanBSN
+            spanLeaf0 = spanSynNode leaf0
+          in
+          unless (spanContains spanBranch0 spanLeaf0) $
+            Left (HeadTokenOutsideSpanNE tree0.uidBSN tree0.headTokBSN spanBranch0 spanLeaf0)
       traverse_ checkHeadInsideSpan tree0.childrenBSN
 
 

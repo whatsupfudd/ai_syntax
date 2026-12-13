@@ -447,6 +447,7 @@ addItem item0 = do
         let col1 = col0 { itemsCC = M.insert item0.keyEI item1 col0.itemsCC }
         put state0 { chartPS = M.insert end0 col1 state0.chartPS, queuePS = state0.queuePS Seq.|> ItemWI item0.keyEI }
 
+{- Potentially buggy:
 addConstituent :: ConstitKey -> ConstitAlt -> ParseM Bool
 addConstituent key0 alt0 = do
   state0 <- get
@@ -481,6 +482,80 @@ addConstituent key0 alt0 = do
       else do
         let constituent1 = constituent0 { altsCT = alts1 }
         put state0 { completedPS = M.insert key0 constituent1 state0.completedPS }
+        pure True
+--}
+
+addConstituent :: ConstitKey -> ConstitAlt -> ParseM Bool
+addConstituent key0 alt0 = do
+  state0 <- get
+  case M.lookup key0 state0.completedPS of
+    Nothing -> do
+      uid0 <- freshNodeId
+
+      let
+        constituent0 =
+          Constituent {
+              uidCT = uid0
+            , keyCT = key0
+            , altsCT = S.singleton alt0
+            }
+
+      modify' $ \state1 ->
+        let
+          completed1 =
+            M.insert key0 constituent0 state1.completedPS
+
+          byStart1 =
+            M.insertWith S.union
+              key0.startCK
+              (S.singleton key0)
+              state1.completedByStartPS
+
+          lexical1 =
+            case key0.kindCK of
+              LexicalCK ->
+                M.insertWith S.union
+                  key0.startCK
+                  (S.singleton key0)
+                  state1.lexicalByStartPS
+
+              PhrasalCK ->
+                state1.lexicalByStartPS
+        in
+        state1 {
+            completedPS = completed1
+          , completedByStartPS = byStart1
+          , lexicalByStartPS = lexical1
+          , queuePS = state1.queuePS Seq.|> ConstitWI key0
+          }
+
+      recordTrace
+        (AddConstituentPT
+          key0.catCK
+          key0.startCK
+          key0.endCK
+          (key0.kindCK == LexicalCK))
+
+      pure True
+
+    Just constituent0 -> do
+      let
+        alts1 = S.insert alt0 constituent0.altsCT
+
+      if alts1 == constituent0.altsCT then
+        pure False
+      else do
+        let
+          constituent1 = constituent0 {
+              altsCT = alts1
+            }
+
+        modify' $ \state1 ->
+          state1 {
+              completedPS =
+                M.insert key0 constituent1 state1.completedPS
+            }
+
         pure True
 
 selectRootCandidates :: ParseM [ConstitKey]
